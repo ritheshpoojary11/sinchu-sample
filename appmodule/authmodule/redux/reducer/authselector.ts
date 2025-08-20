@@ -1,0 +1,1 @@
+export const selectSignInEmailPassword = (state: any) => state?.authState?.signInEmailPassword;
