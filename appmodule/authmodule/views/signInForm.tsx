@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
   Keyboard,
   View,
   Pressable as RNPressable,
+  TextInput,
 } from "react-native";
 import { useForm, Controller } from "react-hook-form";
 import { z } from "zod";
@@ -25,8 +26,8 @@ import {
 } from "@/appmodule/authmodule/redux/reducer/authselector";
 
 import { Mail, Lock, Eye, EyeOff } from "lucide-react-native";
-import  { useEffect } from "react";
 import { resetState } from "@/basemodule/redux/actions/BaseAction";
+
 // ---- Validation Schema ----
 const SignInSchema = z.object({
   email: z.string().trim().email("Please enter a valid email address."),
@@ -37,13 +38,18 @@ const SignInSchema = z.object({
 });
 type SignInForm = z.infer<typeof SignInSchema>;
 
-export default function SignInScreen() {
-   const dispatch1 = useDispatch();
+// Wrapper that does NOT dismiss keyboard on web (prevents blur-steal)
+const Wrapper: React.ComponentType<any> =
+  Platform.OS === "web" ? View : RNPressable;
 
-  // Clear auth state on mount to reset loading flags and other states
+export default function SignInScreen() {
+  const dispatch1 = useDispatch();
+
+  // Clear auth state on mount
   useEffect(() => {
-    dispatch(resetState());
+    dispatch1(resetState());
   }, [dispatch1]);
+
   const [showPwd, setShowPwd] = useState(false);
 
   const {
@@ -60,18 +66,31 @@ export default function SignInScreen() {
   const signInLoading = useSelector(selectSignInEmailPassword);
 
   const onSubmit = (values: SignInForm) => {
-    if (!values.email || !values.password) {
-    return; // stop here if invalid
-  }
+    if (!values.email || !values.password) return;
     dispatch(signInEmailPasswordAction(values));
   };
+
+  // --- Focus fix (web) ---
+  const emailRef = useRef<TextInput>(null);
+  useEffect(() => {
+    if (Platform.OS === "web") {
+      // Delay to run after hydration/layout to avoid lost focus
+      const id = setTimeout(() => {
+        emailRef.current?.focus();
+      }, 50);
+      return () => clearTimeout(id);
+    }
+  }, []);
 
   return (
     <KeyboardAvoidingView
       behavior={Platform.select({ ios: "padding", android: undefined })}
       style={{ flex: 1 }}
     >
-      <RNPressable onPress={Keyboard.dismiss} style={{ flex: 1 }}>
+      <Wrapper
+        onPress={Platform.OS === "web" ? undefined : Keyboard.dismiss}
+        style={{ flex: 1 }}
+      >
         <View className="flex-1 bg-white dark:bg-black px-6 py-8">
           <View className="flex-1 justify-center gap-10">
             {/* Header */}
@@ -98,6 +117,8 @@ export default function SignInScreen() {
                       <InputIcon as={Mail} />
                     </InputSlot>
                     <InputField
+                      ref={emailRef}                 // <- keep a hard ref
+                      autoFocus={Platform.OS === "web"} // <- ask browser to focus too
                       value={value}
                       onChangeText={onChange}
                       onBlur={onBlur}
@@ -107,6 +128,9 @@ export default function SignInScreen() {
                       textContentType="emailAddress"
                       keyboardType="email-address"
                       returnKeyType="next"
+                      // optional: keep cursor/text selected on focus if you like
+                      // selectTextOnFocus
+                      // blurOnSubmit={false}
                     />
                   </Input>
                 )}
@@ -126,7 +150,7 @@ export default function SignInScreen() {
               <Controller
                 control={control}
                 name="password"
-                render={({ field: { value, onChange, onBlur } }) => (
+                render={({ field: { value, onChange, onBlur} }) => (
                   <Input className="rounded-2xl border border-gray-300 dark:border-gray-700">
                     <InputSlot>
                       <InputIcon as={Lock} />
@@ -171,7 +195,7 @@ export default function SignInScreen() {
             </Button>
           </View>
         </View>
-      </RNPressable>
+      </Wrapper>
     </KeyboardAvoidingView>
   );
 }
